@@ -163,7 +163,11 @@ def capture_inspection(workspace: Path) -> GitInspection:
     stats = _parse_numstat_z(
         _git(["diff", "--no-renames", "--numstat", "-z", BASELINE_REF, "--"], workspace).stdout
     )
-    patch = _git(["diff", "--no-renames", "--binary", "--full-index", BASELINE_REF, "--"], workspace).stdout
+    # Patch hunk bytes include original CRLF endings; do not use universal newlines.
+    patch = _git(
+        ["diff", "--no-renames", "--binary", "--full-index", BASELINE_REF, "--"],
+        workspace, text=False,
+    ).stdout.decode("utf-8")
     return GitInspection(changed_files, stats, patch)
 
 
@@ -187,11 +191,12 @@ def _untracked_diff(workspace: Path, path: str, *, numstat: bool = False) -> str
     args.extend(["--numstat"] if numstat else ["--binary", "--full-index"])
     args.extend(["--", "/dev/null", path])
     result = subprocess.run(
-        args, cwd=workspace, capture_output=True, text=True, check=False
+        args, cwd=workspace, capture_output=True, text=numstat, check=False
     )
     if result.returncode not in {0, 1}:
-        raise RuntimeError(f"git diff for untracked file {path} failed: {result.stderr.strip()}")
-    return result.stdout
+        stderr = result.stderr if numstat else result.stderr.decode("utf-8", errors="replace")
+        raise RuntimeError(f"git diff for untracked file {path} failed: {stderr.strip()}")
+    return result.stdout if numstat else result.stdout.decode("utf-8")
 
 
 def capture_worktree_inspection(workspace: Path, base: str) -> GitInspection:
@@ -216,8 +221,8 @@ def capture_worktree_inspection(workspace: Path, base: str) -> GitInspection:
     patches = [
         _git(
             ["diff", "--no-renames", "--binary", "--full-index", base, "--"],
-            workspace,
-        ).stdout
+            workspace, text=False,
+        ).stdout.decode("utf-8")
     ]
     untracked_output = _git(
         ["ls-files", "--others", "--exclude-standard", "-z"], workspace
@@ -424,10 +429,10 @@ def apply_patch_text(workspace: Path, patch: str) -> None:
     result = subprocess.run(
         ["git", "apply", "--binary", "--whitespace=nowarn", "-"],
         cwd=workspace,
-        input=patch,
+        input=patch.encode("utf-8"),
         capture_output=True,
-        text=True,
         check=False,
     )
     if result.returncode != 0:
-        raise RuntimeError(f"git apply failed in {workspace}: {result.stderr.strip()}")
+        stderr = result.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"git apply failed in {workspace}: {stderr}")
