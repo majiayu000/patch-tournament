@@ -34,8 +34,7 @@ class SelectionResult:
     ranked: tuple[CandidateEvaluation, ...]
 
 
-def _matches(path: str, patterns: Sequence[str]) -> bool:
-    posix = PurePosixPath(path)
+def _matches(path: str, posix: PurePosixPath, patterns: Sequence[str]) -> bool:
     return any(posix.match(pattern) or fnmatch.fnmatchcase(path, pattern) for pattern in patterns)
 
 
@@ -48,12 +47,11 @@ def inspect_metrics(
 ) -> PatchMetrics:
     files = tuple(sorted(set(changed_files)))
     manifests = set(dependency_manifests)
-    dependencies = tuple(
-        path for path in files if path in manifests or PurePosixPath(path).name in manifests
-    )
-    tests = tuple(path for path in files if _matches(path, test_globs))
-    excluded = set(dependencies) | set(tests)
-    production = tuple(path for path in files if path not in excluded)
+    dependencies: list[str] = []
+    tests: list[str] = []
+    production: list[str] = []
+    production_lines = 0
+    total_lines = 0
 
     def changed_lines(path: str) -> int:
         stats = line_stats.get(path, {})
@@ -62,15 +60,29 @@ def inspect_metrics(
             deleted if isinstance(deleted, int) else 1_000_000
         )
 
+    for path in files:
+        posix = PurePosixPath(path)
+        dependency = path in manifests or posix.name in manifests
+        test = _matches(path, posix, test_globs)
+        lines = changed_lines(path)
+        total_lines += lines
+        if dependency:
+            dependencies.append(path)
+        if test:
+            tests.append(path)
+        if not dependency and not test:
+            production.append(path)
+            production_lines += lines
+
     return PatchMetrics(
         dependency_manifest_count=len(dependencies),
-        dependency_manifest_files=dependencies,
+        dependency_manifest_files=tuple(dependencies),
         production_file_count=len(production),
-        production_files=production,
-        production_changed_lines=sum(changed_lines(path) for path in production),
-        test_files=tests,
+        production_files=tuple(production),
+        production_changed_lines=production_lines,
+        test_files=tuple(tests),
         total_file_count=len(files),
-        total_changed_lines=sum(changed_lines(path) for path in files),
+        total_changed_lines=total_lines,
     )
 
 
