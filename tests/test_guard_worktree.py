@@ -15,6 +15,25 @@ from tests.helpers import init_repo, run
 
 
 class GuardWorktreeTests(unittest.TestCase):
+    def test_snapshot_roundtrips_crlf_dirty_content(self) -> None:
+        for ending in (b"\r\n", b"\n"):
+            for tracked in (True, False):
+                with self.subTest(ending=ending, tracked=tracked), tempfile.TemporaryDirectory() as raw:
+                    repo = Path(raw) / "repo"
+                    init_repo(repo, {"value.txt": "base\n"})
+                    self.assertEqual(run(["git", "config", "core.autocrlf", "false"], repo).returncode, 0)
+                    path = repo / ("value.txt" if tracked else "new.txt")
+                    path.write_bytes(b"first" + ending + b"second" + ending)
+                    snapshot = create_worktree_snapshot(repo)
+                    output = Path(raw) / "snapshot.json"
+                    write_worktree_snapshot(snapshot, output)
+                    snapshot = read_worktree_snapshot(output)
+                    self.assertEqual(capture_task_inspection(repo, snapshot).changed_files, ())
+                    path.write_bytes(b"first" + ending + b"third" + ending)
+                    actual = capture_task_inspection(repo, snapshot)
+                    self.assertEqual(actual.changed_files, (path.name,))
+                    self.assertEqual(actual.line_stats[path.name], {"added": 1, "deleted": 1})
+
     def test_archive_attributes_do_not_change_task_attribution(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             repo = Path(raw) / "repo"

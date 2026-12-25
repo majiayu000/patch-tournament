@@ -49,6 +49,24 @@ class GuardCliTests(unittest.TestCase):
             self.assertNotIn("verdict", payload)
             self.assertNotIn("suggested_action", payload)
 
+    def test_guard_preserves_preexisting_crlf_edits(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo = Path(raw) / "repo"
+            snapshot_path = Path(raw) / "snapshot.json"
+            init_repo(repo, {"app.txt": "base\n"})
+            (repo / "app.txt").write_bytes("old 中文\r\n".encode("utf-8"))
+            self._snapshot(repo, snapshot_path)
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                exit_code = main([
+                    "guard", "--repo", str(repo), "--snapshot", str(snapshot_path),
+                    "--format", "json",
+                ])
+            self.assertEqual(exit_code, 0)
+            payload = json.loads(stdout.getvalue())
+            self.assertEqual(payload["status"], "empty")
+            self.assertEqual(payload["facts"]["changed_files"], [])
+
     def test_no_task_change_is_empty_not_pass(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             repo = Path(raw) / "repo"
