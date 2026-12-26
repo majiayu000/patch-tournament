@@ -100,13 +100,19 @@ def _git(
     return result
 
 
+def _git_z(args: list[str], cwd: Path) -> str:
+    # NUL-delimited Git pathnames are data, not physical text lines. Preserve
+    # literal CR and CRLF in paths rather than translating them to LF.
+    return _git(args, cwd, text=False).stdout.decode("utf-8")
+
+
 def create_snapshot(source: Path, ref: str, destination: Path) -> str:
     source, destination = source.resolve(), destination.resolve()
     if destination.exists():
         raise FileExistsError(f"snapshot destination already exists: {destination}")
     destination.mkdir(parents=True)
     entries = []
-    for record in _git(["ls-tree", "-r", "-z", ref], source).stdout.split("\0"):
+    for record in _git_z(["ls-tree", "-r", "-z", ref], source).split("\0"):
         if not record:
             continue
         metadata, path = record.split("\t", 1)
@@ -156,12 +162,12 @@ def create_snapshot(source: Path, ref: str, destination: Path) -> str:
 def capture_inspection(workspace: Path) -> GitInspection:
     workspace = workspace.resolve()
     _git(["add", "-N", "--all"], workspace)
-    names = _git(
+    names = _git_z(
         ["diff", "--no-renames", "--name-only", "-z", BASELINE_REF, "--"], workspace
-    ).stdout.split("\0")
+    ).split("\0")
     changed_files = tuple(sorted(line for line in names if line))
     stats = _parse_numstat_z(
-        _git(["diff", "--no-renames", "--numstat", "-z", BASELINE_REF, "--"], workspace).stdout
+        _git_z(["diff", "--no-renames", "--numstat", "-z", BASELINE_REF, "--"], workspace)
     )
     # Patch hunk bytes include original CRLF endings; do not use universal newlines.
     patch = _git(
@@ -203,9 +209,9 @@ def capture_worktree_inspection(workspace: Path, base: str) -> GitInspection:
     """Inspect tracked and untracked changes without modifying the Git index."""
     workspace = workspace.resolve()
     statuses: dict[str, str] = {}
-    status_output = _git(
+    status_output = _git_z(
         ["diff", "--no-renames", "--name-status", "-z", base, "--"], workspace
-    ).stdout
+    )
     status_fields = [field for field in status_output.split("\0") if field]
     if len(status_fields) % 2:
         raise RuntimeError("git returned malformed name-status output")
@@ -214,9 +220,9 @@ def capture_worktree_inspection(workspace: Path, base: str) -> GitInspection:
         statuses[path] = status
 
     stats = _parse_numstat_z(
-        _git(
+        _git_z(
             ["diff", "--no-renames", "--numstat", "-z", base, "--"], workspace
-        ).stdout
+        )
     )
     patches = [
         _git(
@@ -224,9 +230,9 @@ def capture_worktree_inspection(workspace: Path, base: str) -> GitInspection:
             workspace, text=False,
         ).stdout.decode("utf-8")
     ]
-    untracked_output = _git(
+    untracked_output = _git_z(
         ["ls-files", "--others", "--exclude-standard", "-z"], workspace
-    ).stdout
+    )
     for path in sorted(path for path in untracked_output.split("\0") if path):
         statuses[path] = "A"
         numstat = _untracked_diff(workspace, path, numstat=True).splitlines()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -66,6 +67,37 @@ class GuardCliTests(unittest.TestCase):
             payload = json.loads(stdout.getvalue())
             self.assertEqual(payload["status"], "empty")
             self.assertEqual(payload["facts"]["changed_files"], [])
+
+    @unittest.skipIf(os.name == "nt", "Windows cannot represent these filenames")
+    def test_guard_preserves_distinct_paths_containing_carriage_returns(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo = Path(raw) / "repo"
+            snapshot_path = Path(raw) / "snapshot.json"
+            cr, lf, crlf = "name\r.txt", "name\n.txt", "name\r\n.txt"
+            init_repo(repo, {cr: "base CR\n", lf: "base LF\n", crlf: "base CRLF\n"})
+            dirty = "prior\r.txt"
+            new = "new\r.txt"
+            (repo / dirty).write_text("prior edit\n", encoding="utf-8")
+            self._snapshot(repo, snapshot_path)
+
+            (repo / cr).write_text("changed CR\n", encoding="utf-8")
+            (repo / crlf).unlink()
+            (repo / new).write_text("new file\n", encoding="utf-8")
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                exit_code = main([
+                    "guard", "--repo", str(repo), "--snapshot", str(snapshot_path),
+                    "--format", "json",
+                ])
+            self.assertEqual(exit_code, 0, stdout.getvalue())
+            facts = json.loads(stdout.getvalue())["facts"]
+            self.assertEqual(facts["changed_files"], sorted([cr, crlf, new]))
+            self.assertEqual(facts["statuses"], {cr: "M", crlf: "D", new: "A"})
+            self.assertEqual(facts["line_stats"], {
+                cr: {"added": 1, "deleted": 1},
+                crlf: {"added": 0, "deleted": 1},
+                new: {"added": 1, "deleted": 0},
+            })
 
     def test_no_task_change_is_empty_not_pass(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

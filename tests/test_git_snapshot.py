@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -91,6 +92,26 @@ class GitSnapshotTests(unittest.TestCase):
             self.assertTrue((destination / "link").is_symlink())
             self.assertIn("hidden.txt", run(["git", "ls-files"], destination).stdout)
             self.assertEqual(capture_inspection(destination).changed_files, ())
+
+    @unittest.skipIf(os.name == "nt", "Windows cannot represent these filenames")
+    def test_snapshot_and_inspection_preserve_carriage_return_path_names(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            source = root / "source"
+            names = ["name\r.txt", "name\n.txt", "name\r\n.txt"]
+            init_repo(source, {name: f"content {i}\n" for i, name in enumerate(names)})
+            destination = root / "snapshot"
+            create_snapshot(source, "HEAD", destination)
+            for i, name in enumerate(names):
+                with self.subTest(name=name):
+                    self.assertEqual((destination / name).read_text(), f"content {i}\n")
+            for name in names:
+                (destination / name).write_text("edited\n")
+            inspection = capture_inspection(destination)
+            self.assertEqual(inspection.changed_files, tuple(sorted(names)))
+            self.assertEqual(inspection.line_stats, {
+                name: {"added": 1, "deleted": 1} for name in names
+            })
 
     def test_snapshot_rejects_links_outside_workspace(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
