@@ -137,7 +137,8 @@ def load_config(path: Path) -> TournamentConfig:
             data = tomllib.load(handle)
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise ConfigError(f"cannot read configuration {config_path}: {error}") from error
-    if data.get("version") != 1:
+    version = data.get("version")
+    if type(version) is not int or version != 1:
         raise ConfigError("version must be 1")
     base = config_path.parent
 
