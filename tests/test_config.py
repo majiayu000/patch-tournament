@@ -97,6 +97,24 @@ timeout_seconds = 10
                 with self.subTest(message=message), self.assertRaisesRegex(ConfigError, message):
                     load_config(self.write_config(root, text))
 
+    def test_version_requires_toml_integer_one(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            (root / "repo").mkdir()
+            (root / "issue.md").write_text("Fixture.\n", encoding="utf-8")
+            for version in ("true", "false", "1.0", "1e0", '"1"', "0", "2"):
+                text = VALID_CONFIG.replace("version = 1", f"version = {version}")
+                with self.subTest(version=version), self.assertRaisesRegex(
+                    ConfigError, "version must be 1"
+                ):
+                    load_config(self.write_config(root, text))
+            for version in ("1", "+1", "0x1", "0o1", "0b1"):
+                text = VALID_CONFIG.replace("version = 1", f"version = {version}")
+                with self.subTest(version=version):
+                    config = load_config(self.write_config(root, text))
+                    self.assertEqual(config.version, 1)
+                    self.assertEqual(config.candidates.count, 3)
+
     def test_rejects_shell_string_commands(self) -> None:
         text = VALID_CONFIG.replace(
             'command = ["python3", "-m", "unittest"]',
