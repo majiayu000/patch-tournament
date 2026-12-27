@@ -106,6 +106,13 @@ def _git_z(args: list[str], cwd: Path) -> str:
     return _git(args, cwd, text=False).stdout.decode("utf-8")
 
 
+def resolve_snapshot_tree(source: Path, ref: str) -> str:
+    """Resolve a revision once to the immutable tree used for snapshots."""
+    return _git(
+        ["rev-parse", "--verify", "--end-of-options", f"{ref}^{{tree}}"], source
+    ).stdout.strip()
+
+
 def create_snapshot(source: Path, ref: str, destination: Path) -> str:
     source, destination = source.resolve(), destination.resolve()
     if destination.exists():
