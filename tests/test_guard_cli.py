@@ -4,12 +4,13 @@ import io
 import json
 import os
 import tempfile
+import tracemalloc
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
 from patch_tournament.cli import main
-from tests.helpers import init_repo
+from tests.helpers import init_repo, run
 
 
 class GuardCliTests(unittest.TestCase):
@@ -49,6 +50,33 @@ class GuardCliTests(unittest.TestCase):
             self.assertEqual(payload["facts"]["changed_files"], ["app.py"])
             self.assertNotIn("verdict", payload)
             self.assertNotIn("suggested_action", payload)
+
+    def test_guard_snapshot_memory_is_bounded_for_large_unchanged_blobs(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo = Path(raw) / "repo"
+            snapshot_path = Path(raw) / "snapshot.json"
+            init_repo(repo, {"app.py": "VALUE = 1\n", "empty.txt": ""})
+            # Repeated binary assets are common in repositories with fixtures.
+            # They are unchanged by the task, but the guard reconstructs all of them.
+            for i in range(6):
+                (repo / f"asset-{i}.bin").write_bytes(bytes([0, i, 255, 42]) * (512 * 1024))
+            self.assertEqual(run(["git", "add", "-A"], repo).returncode, 0)
+            self.assertEqual(run(["git", "commit", "-m", "large assets"], repo).returncode, 0)
+            self._snapshot(repo, snapshot_path)
+            (repo / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
+            stdout = io.StringIO()
+            tracemalloc.start()
+            try:
+                with redirect_stdout(stdout):
+                    status = main(["guard", "--repo", str(repo), "--snapshot", str(snapshot_path),
+                                   "--format", "json"])
+                _, peak = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+            self.assertEqual(status, 0, stdout.getvalue())
+            self.assertEqual(json.loads(stdout.getvalue())["facts"]["changed_files"], ["app.py"])
+            print(f"guard peak Python allocations: {peak} bytes")
+            self.assertLess(peak, 4 * 1024 * 1024)
 
     def test_guard_preserves_preexisting_crlf_edits(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

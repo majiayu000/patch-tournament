@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import hashlib
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -91,6 +92,28 @@ class GitSnapshotTests(unittest.TestCase):
             self.assertTrue((destination / "run.sh").stat().st_mode & 0o111)
             self.assertTrue((destination / "link").is_symlink())
             self.assertIn("hidden.txt", run(["git", "ls-files"], destination).stdout)
+            self.assertEqual(capture_inspection(destination).changed_files, ())
+
+    def test_snapshot_streams_chunk_boundaries_with_exact_tree_and_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            source = root / "source"
+            init_repo(source, {"empty.txt": "", "notes.txt": "baseline\n"})
+            chunk = 1024 * 1024
+            for i, size in enumerate((chunk - 1, chunk, chunk + 1, 2 * chunk + 17)):
+                content = (bytes([0, i, 255, 42]) * (size // 4 + 1))[:size]
+                (source / f"asset-{i}").write_bytes(content)
+            self.assertEqual(run(["git", "add", "-A"], source).returncode, 0)
+            self.assertEqual(run(["git", "commit", "-m", "chunk fixtures"], source).returncode, 0)
+            destination = root / "snapshot"
+            create_snapshot(source, "HEAD", destination)
+            self.assertEqual(run(["git", "rev-parse", "HEAD^{tree}"], source).stdout,
+                             run(["git", "rev-parse", "HEAD^{tree}"], destination).stdout)
+            for i in range(4):
+                name = f"asset-{i}"
+                self.assertEqual(hashlib.sha256((source / name).read_bytes()).digest(),
+                                 hashlib.sha256((destination / name).read_bytes()).digest())
+            self.assertEqual((destination / "empty.txt").read_bytes(), b"")
             self.assertEqual(capture_inspection(destination).changed_files, ())
 
     @unittest.skipIf(os.name == "nt", "Windows cannot represent these filenames")

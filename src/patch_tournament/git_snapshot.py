@@ -7,7 +7,6 @@ import subprocess
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from io import BytesIO
 from pathlib import Path
 from pathlib import PurePosixPath
 
@@ -135,26 +134,7 @@ def create_snapshot(source: Path, ref: str, destination: Path) -> str:
         entries.append((mode, path, object_id))
     # Read committed blobs directly: archive attributes must not omit or rewrite files.
     if entries:
-        objects = BytesIO(_git(
-            ["cat-file", "--batch"], source, text=False,
-            input="".join(f"{oid}\n" for _, _, oid in entries).encode("ascii"),
-        ).stdout)
-        for mode, path, object_id in entries:
-            oid, kind, size = objects.readline().decode("ascii").split()
-            if oid != object_id or kind != "blob":
-                raise RuntimeError(f"unexpected Git object for snapshot: {path}")
-            content = objects.read(int(size))
-            if len(content) != int(size) or objects.read(1) != b"\n":
-                raise RuntimeError(f"truncated Git blob for snapshot: {path}")
-            target_path = destination / path
-            target_path.parent.mkdir(parents=True, exist_ok=True)
-            if mode == "120000":
-                if link_target_escapes(path, content):
-                    raise RuntimeError(f"Git link escapes snapshot: {path}")
-                target_path.symlink_to(os.fsdecode(content))
-            else:
-                target_path.write_bytes(content)
-                target_path.chmod(int(mode, 8) & 0o777)
+        _materialize_blobs(source, destination, entries)
     _git(["init", "--quiet"], destination)
     _git(["config", "user.name", "Patch Tournament"], destination)
     _git(["config", "user.email", "patch-tournament@example.invalid"], destination)
@@ -169,6 +149,60 @@ def create_snapshot(source: Path, ref: str, destination: Path) -> str:
     head = _git(["rev-parse", "HEAD"], destination).stdout.strip()
     _git(["update-ref", BASELINE_REF, head], destination)
     return head
+
+
+def _materialize_blobs(
+    source: Path, destination: Path, entries: list[tuple[str, str, str]]
+) -> None:
+    # A single batch preserves the committed-blob semantics without retaining
+    # an entire repository's contents or issuing a Git process per file.
+    # Spool requests and diagnostics separately so neither pipe can deadlock
+    # while the parent is consuming the object stream.
+    with tempfile.TemporaryFile() as requests, tempfile.TemporaryFile() as errors:
+        for _, _, object_id in entries:
+            requests.write(f"{object_id}\n".encode("ascii"))
+        requests.seek(0)
+        with subprocess.Popen(
+            ["git", "cat-file", "--batch"], cwd=source, stdin=requests,
+            stdout=subprocess.PIPE, stderr=errors,
+        ) as process:
+            objects = process.stdout
+            assert objects is not None
+            try:
+                for mode, path, object_id in entries:
+                    header = objects.readline().decode("ascii").split()
+                    if len(header) != 3 or header[:2] != [object_id, "blob"]:
+                        raise RuntimeError(f"unexpected Git object for snapshot: {path}")
+                    size = int(header[2])
+                    target_path = destination / path
+                    target_path.parent.mkdir(parents=True, exist_ok=True)
+                    if mode == "120000":
+                        content = objects.read(size)
+                        if len(content) != size or objects.read(1) != b"\n":
+                            raise RuntimeError(f"truncated Git blob for snapshot: {path}")
+                        if link_target_escapes(path, content):
+                            raise RuntimeError(f"Git link escapes snapshot: {path}")
+                        target_path.symlink_to(os.fsdecode(content))
+                    else:
+                        remaining = size
+                        with target_path.open("wb") as output:
+                            while remaining:
+                                chunk = objects.read(min(remaining, 1024 * 1024))
+                                if not chunk:
+                                    raise RuntimeError(f"truncated Git blob for snapshot: {path}")
+                                output.write(chunk)
+                                remaining -= len(chunk)
+                        if objects.read(1) != b"\n":
+                            raise RuntimeError(f"truncated Git blob for snapshot: {path}")
+                        target_path.chmod(int(mode, 8) & 0o777)
+            finally:
+                # If materialization fails, close the reader before waiting
+                # for Git so a blocked producer can terminate.
+                objects.close()
+            if process.wait() != 0:
+                errors.seek(0)
+                detail = errors.read().decode("utf-8", errors="replace").strip()
+                raise RuntimeError(f"git cat-file --batch failed in {source}: {detail}")
 
 
 def capture_inspection(workspace: Path) -> GitInspection:
