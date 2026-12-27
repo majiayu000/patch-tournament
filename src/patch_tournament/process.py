@@ -45,6 +45,10 @@ def run_command(
             env=process_env,
             capture_output=True,
             text=True,
+            # Diagnostic streams need not contain valid UTF-8. Keep the
+            # actual exit status and use the same decoding as timeouts.
+            encoding="utf-8",
+            errors="replace",
             check=False,
             timeout=timeout_seconds,
         )
