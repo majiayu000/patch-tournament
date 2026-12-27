@@ -4,7 +4,7 @@ import json
 import shutil
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from .adapters import build_candidate_invocation, build_task_prompt, prepare_codex_home
@@ -15,6 +15,7 @@ from .git_snapshot import (
     capture_inspection,
     create_snapshot,
     escaping_symlinks,
+    resolve_snapshot_tree,
 )
 from .process import CommandResult, run_command
 from .selection import CandidateEvaluation, PatchMetrics, inspect_metrics, select_winner
@@ -288,6 +289,10 @@ def run_tournament(config_path: Path, output: Path) -> TournamentRunResult:
         pass
     else:
         raise TournamentError("output path must be outside the source repository")
+    # Baseline, candidates and graders must all compare the same committed
+    # content, even if the caller's branch or tag moves during a run.
+    tree = resolve_snapshot_tree(config.project.repo, config.project.ref)
+    config = replace(config, project=replace(config.project, ref=tree))
     prompt = build_task_prompt(config.sources)
     with tempfile.TemporaryDirectory(prefix="patch-tournament-") as raw:
         temp_root = Path(raw)
