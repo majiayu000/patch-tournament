@@ -12,6 +12,7 @@ from .git_snapshot import (
     capture_task_inspection,
     create_worktree_snapshot,
     read_worktree_snapshot,
+    repository_root_from_output,
     write_worktree_snapshot,
 )
 from .guard import GuardResult, evaluate_guard
@@ -29,12 +30,12 @@ def _repository_root(cwd: Path) -> Path | None:
         ["git", "rev-parse", "--show-toplevel"],
         cwd=cwd,
         capture_output=True,
-        text=True,
+        text=False,
         check=False,
     )
     if result.returncode != 0:
         return None
-    return Path(result.stdout.strip()).resolve()
+    return repository_root_from_output(result.stdout)
 
 
 def _snapshot_path(
