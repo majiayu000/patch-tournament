@@ -106,6 +106,11 @@ def _git_z(args: list[str], cwd: Path) -> str:
     return _git(args, cwd, text=False).stdout.decode("utf-8")
 
 
+def repository_root_from_output(output: bytes) -> Path:
+    """Decode the single Git pathname, removing only its final LF delimiter."""
+    return Path(os.fsdecode(output.removesuffix(b"\n"))).resolve()
+
+
 def resolve_snapshot_tree(source: Path, ref: str) -> str:
     """Resolve a revision once to the immutable tree used for snapshots."""
     return _git(
@@ -256,9 +261,9 @@ def capture_worktree_inspection(workspace: Path, base: str) -> GitInspection:
 def create_worktree_snapshot(workspace: Path, base: str = "HEAD") -> WorktreeSnapshot:
     """Capture the repository state that exists before an agent starts work."""
     workspace = workspace.resolve()
-    repository = Path(
-        _git(["rev-parse", "--show-toplevel"], workspace).stdout.strip()
-    ).resolve()
+    repository = repository_root_from_output(
+        _git(["rev-parse", "--show-toplevel"], workspace, text=False).stdout
+    )
     base_commit = _git(
         ["rev-parse", "--verify", f"{base}^{{commit}}"], repository
     ).stdout.strip()
@@ -391,9 +396,9 @@ def capture_task_inspection(
 ) -> GitInspection:
     """Return only changes made after ``snapshot`` was captured."""
     workspace = workspace.resolve()
-    repository = Path(
-        _git(["rev-parse", "--show-toplevel"], workspace).stdout.strip()
-    ).resolve()
+    repository = repository_root_from_output(
+        _git(["rev-parse", "--show-toplevel"], workspace, text=False).stdout
+    )
     if repository != Path(snapshot.repository).resolve():
         raise RuntimeError(
             f"snapshot belongs to {snapshot.repository}, not repository {repository}"
