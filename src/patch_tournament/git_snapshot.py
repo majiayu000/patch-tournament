@@ -398,14 +398,19 @@ def _path_state(path: Path) -> tuple[str, bool, bytes | str] | None:
         return None
     if path.is_symlink():
         return ("symlink", False, os.readlink(path))
+    # Git reports leaf entries, not directories. A directory at a former
+    # file path is therefore absent for that leaf (its children have their
+    # own candidates). Detect symlinks first, including links to directories.
+    if path.is_dir():
+        return None
     if not path.is_file():
         raise RuntimeError(f"unsupported worktree entry: {path}")
     return ("file", bool(path.stat().st_mode & 0o111), path.read_bytes())
 
 
-def _task_numstat(before: Path, after: Path) -> dict[str, int | None]:
-    before_arg = str(before) if os.path.lexists(before) else "/dev/null"
-    after_arg = str(after) if os.path.lexists(after) else "/dev/null"
+def _task_numstat(before: Path | None, after: Path | None) -> dict[str, int | None]:
+    before_arg = str(before) if before is not None else "/dev/null"
+    after_arg = str(after) if after is not None else "/dev/null"
     result = subprocess.run(
         [
             "git", "diff", "--no-index", "--no-renames", "--numstat", "--",
@@ -472,7 +477,10 @@ def capture_task_inspection(
                 statuses[path] = "D"
             else:
                 statuses[path] = "M"
-            stats[path] = _task_numstat(before, after)
+            stats[path] = _task_numstat(
+                before if before_state is not None else None,
+                after if after_state is not None else None,
+            )
 
     return GitInspection(tuple(statuses), stats, "", statuses)
 
