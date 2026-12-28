@@ -241,11 +241,13 @@ def _write_artifacts(
     candidates_dir.mkdir()
     by_id = {item.candidate_id: item for item in outcomes}
     for outcome in outcomes:
-        (candidates_dir / f"{outcome.candidate_id}.patch").write_text(
-            outcome.inspection.patch, encoding="utf-8"
+        (candidates_dir / f"{outcome.candidate_id}.patch").write_bytes(
+            outcome.inspection.patch.encode("utf-8", errors="surrogateescape")
         )
     if winner_id:
-        (output / "winner.patch").write_text(by_id[winner_id].inspection.patch, encoding="utf-8")
+        (output / "winner.patch").write_bytes(
+            by_id[winner_id].inspection.patch.encode("utf-8", errors="surrogateescape")
+        )
 
     report = {
         "schema_version": 1,

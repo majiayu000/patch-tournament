@@ -215,11 +215,12 @@ def capture_inspection(workspace: Path) -> GitInspection:
     stats = _parse_numstat_z(
         _git_z(["diff", "--no-renames", "--numstat", "-z", BASELINE_REF, "--"], workspace)
     )
-    # Patch hunk bytes include original CRLF endings; do not use universal newlines.
+    # Git text hunks can contain non-UTF-8 bytes and original CRLF endings.
+    # Preserve them losslessly through the snapshot JSON and patch application.
     patch = _git(
         ["diff", "--no-renames", "--binary", "--full-index", BASELINE_REF, "--"],
         workspace, text=False,
-    ).stdout.decode("utf-8")
+    ).stdout.decode("utf-8", errors="surrogateescape")
     return GitInspection(changed_files, stats, patch)
 
 
@@ -248,7 +249,7 @@ def _untracked_diff(workspace: Path, path: str, *, numstat: bool = False) -> str
     if result.returncode not in {0, 1}:
         stderr = result.stderr if numstat else result.stderr.decode("utf-8", errors="replace")
         raise RuntimeError(f"git diff for untracked file {path} failed: {stderr.strip()}")
-    return result.stdout if numstat else result.stdout.decode("utf-8")
+    return result.stdout if numstat else result.stdout.decode("utf-8", errors="surrogateescape")
 
 
 def capture_worktree_inspection(workspace: Path, base: str) -> GitInspection:
@@ -274,7 +275,7 @@ def capture_worktree_inspection(workspace: Path, base: str) -> GitInspection:
         _git(
             ["diff", "--no-renames", "--binary", "--full-index", base, "--"],
             workspace, text=False,
-        ).stdout.decode("utf-8")
+        ).stdout.decode("utf-8", errors="surrogateescape")
     ]
     untracked_output = _git_z(
         ["ls-files", "--others", "--exclude-standard", "-z"], workspace
@@ -506,7 +507,7 @@ def apply_patch_text(workspace: Path, patch: str) -> None:
     result = subprocess.run(
         ["git", "apply", "--binary", "--whitespace=nowarn", "-"],
         cwd=workspace,
-        input=patch.encode("utf-8"),
+        input=patch.encode("utf-8", errors="surrogateescape"),
         capture_output=True,
         check=False,
     )
