@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -229,6 +230,12 @@ def _candidate_json(outcome: CandidateOutcome) -> dict[str, object]:
     }
 
 
+def _table_cell(value: str) -> str:
+    """Keep ordinary diagnostic labels inside one Markdown table cell."""
+    value = value.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    return re.sub(r"(\\*)\|", lambda match: match[1] * 2 + r"\|", value)
+
+
 def _write_artifacts(
     output: Path,
     selection_status: str,
@@ -274,7 +281,7 @@ def _write_artifacts(
             f"| {outcome.candidate_id} | {outcome.status} | "
             f"{outcome.metrics.production_file_count} | "
             f"{outcome.metrics.production_changed_lines} | "
-            f"{', '.join(outcome.failures) or '-'} |"
+            f"{_table_cell(', '.join(outcome.failures) or '-')} |"
         )
     (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return report_path
