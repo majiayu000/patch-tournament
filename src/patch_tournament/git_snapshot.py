@@ -393,7 +393,15 @@ def _validate_relative_path(path: str) -> None:
         raise RuntimeError(f"unsafe path in worktree snapshot: {path!r}")
 
 
-def _path_state(path: Path) -> tuple[str, bool, bytes | str] | None:
+def _path_state(root: Path, path: Path) -> tuple[str, bool, bytes | str] | None:
+    # A Git tree never contains children of a symlink leaf. Inspect
+    # ancestors from the root before probing the candidate itself, so a
+    # directory-to-link transition cannot compare the link target's files.
+    parent = root
+    for component in path.relative_to(root).parts[:-1]:
+        parent = parent / component
+        if parent.is_symlink():
+            return None
     if not os.path.lexists(path):
         return None
     if path.is_symlink():
@@ -409,6 +417,15 @@ def _path_state(path: Path) -> tuple[str, bool, bytes | str] | None:
 
 
 def _task_numstat(before: Path | None, after: Path | None) -> dict[str, int | None]:
+    # Git's no-index diff can treat a symlink to a directory as a
+    # directory instead of its link-target blob. For an added/deleted link,
+    # count the target bytes as Git stores them (the missing side is empty).
+    if before is None and after is not None and after.is_symlink():
+        target = os.fsencode(os.readlink(after))
+        return {"added": target.count(b"\n") + int(not target.endswith(b"\n")), "deleted": 0}
+    if after is None and before is not None and before.is_symlink():
+        target = os.fsencode(os.readlink(before))
+        return {"added": 0, "deleted": target.count(b"\n") + int(not target.endswith(b"\n"))}
     before_arg = str(before) if before is not None else "/dev/null"
     after_arg = str(after) if after is not None else "/dev/null"
     result = subprocess.run(
@@ -467,8 +484,8 @@ def capture_task_inspection(
         for path in candidates:
             before = start / path
             after = repository / path
-            before_state = _path_state(before)
-            after_state = _path_state(after)
+            before_state = _path_state(start, before)
+            after_state = _path_state(repository, after)
             if before_state == after_state:
                 continue
             if before_state is None:
