@@ -107,8 +107,10 @@ def _positive_int(table: dict[str, Any], key: str, context: str) -> int:
 
 
 def _command(value: Any, context: str) -> tuple[str, ...]:
-    if not isinstance(value, list) or not value or not all(
-        isinstance(item, str) and item for item in value
+    # Only the executable (argv[0]) must be non-empty. An empty operand
+    # is a real argument and must not be rejected or dropped.
+    if not isinstance(value, list) or not value or not value[0] or not all(
+        isinstance(item, str) for item in value
     ):
         raise ConfigError(f"{context}.command must be a non-empty array of arguments")
     return tuple(value)
