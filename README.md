@@ -27,18 +27,18 @@ boundaries are documented in
 Tournament acceptance is limited to your declared checks. Guard measures scope;
 it does not run a correctness competition. Neither produces a universal quality score.
 
-[Recorded comparison](PROJECT_STATUS.md) · [Design](DESIGN.md) ·
+[Recorded comparison](https://github.com/majiayu000/patch-tournament/blob/main/PROJECT_STATUS.md) · [Design](https://github.com/majiayu000/patch-tournament/blob/main/DESIGN.md) ·
 [Releases](https://github.com/majiayu000/patch-tournament/releases) ·
-[Report a problem](https://github.com/majiayu000/patch-tournament/issues) · [MIT license](LICENSE)
+[Report a problem](https://github.com/majiayu000/patch-tournament/issues) · [MIT license](https://github.com/majiayu000/patch-tournament/blob/main/LICENSE)
 
 ## Install
 
 Patch Tournament requires Python 3.11+ and Git. Install the CLI in an isolated tool
-environment from the repository with `uv` or `pipx`:
+environment from PyPI with `uv` or `pipx`:
 
 ```bash
-uv tool install 'git+https://github.com/majiayu000/patch-tournament.git'
-# or: pipx install 'git+https://github.com/majiayu000/patch-tournament.git'
+uv tool install patch-tournament
+# or: pipx install patch-tournament
 ```
 
 Verify the installation:
@@ -47,10 +47,11 @@ Verify the installation:
 patch-tournament --version
 ```
 
-Version `0.3.0a1` is also available as a wheel and source distribution on
-[GitHub Releases](https://github.com/majiayu000/patch-tournament/releases/tag/v0.3.0a1).
-PyPI publication is currently blocked on Trusted Publisher configuration; do not use the
-bare PyPI package name until that is resolved.
+Only Alpha versions are published so far. To install unreleased changes from `main`:
+
+```bash
+uv tool install 'git+https://github.com/majiayu000/patch-tournament.git'
+```
 
 ## Three-agent workflow
 
@@ -186,7 +187,7 @@ selection, while agent-authored speculative checks may not. See
 [`examples/tournament.toml.example`](https://github.com/majiayu000/patch-tournament/blob/main/examples/tournament.toml.example)
 for the complete configuration.
 
-The [recorded historical-task comparison](PROJECT_STATUS.md) includes correctness checks,
+The [recorded historical-task comparison](https://github.com/majiayu000/patch-tournament/blob/main/PROJECT_STATUS.md) includes correctness checks,
 patch review, token usage, and elapsed time. It does not establish a general cost or quality win.
 
 ## Limits and safety

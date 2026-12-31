@@ -1,6 +1,6 @@
 # Patch Tournament 项目现状
 
-> 更新时间：2026-09-05
+> 更新时间：2026-12-31（发布状态）；其余为 2026-09-05
 > 本节证据来源：远端 main 审计、临时 Git 仓库复现、当前修复和 fresh test。
 
 ## 一句话结论
@@ -13,11 +13,11 @@ Patch Tournament 已恢复“三个隔离 Agent 竞赛、独立验证、选择�
 
 Git 快照改为读取原始提交 blob，保留 export-ignore/export-subst 文件、二进制、执行权限及仓库内软链接；明确拒绝 submodule 和越界链接。重命名按删除加新增统一统计。
 
-安装说明已改为可验证的 Git 源码安装路径；PyPI 发布状态以发布工作流及包索引的实际结果为准。版本仍为 Alpha，不承诺已经证明降低过度设计或具备自动 PR 生命周期管理能力。
+版本仍为 Alpha，不承诺已经证明降低过度设计或具备自动 PR 生命周期管理能力。
 
 [远端 CI #33935340849](https://github.com/majiayu000/patch-tournament/actions/runs/33935340849) 的 Python 三版本测试和 wheel 安装均通过。[GitHub Release](https://github.com/majiayu000/patch-tournament/releases/tag/v0.3.0a1) 已附上由发布工作流构建的源码包和 wheel；从远端提交安装、从 Release 下载 wheel 安装均已验证。
 
-[PyPI 上传 #33935399282](https://github.com/majiayu000/patch-tournament/actions/runs/33935399282) 在身份交换阶段返回 `invalid-publisher`，构建和测试已通过。PyPI 未匹配到 Trusted Publisher，需要账户所有者在 [Publishing](https://pypi.org/manage/account/publishing/) 登记或核对以下配置：项目 `patch-tournament`、GitHub owner `majiayu000`、repository `patch-tournament`、workflow `publish.yml`、environment `pypi`。首次发布使用 pending publisher；参见 [PyPI 官方说明](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)。配置完成后可执行 `gh run rerun 33935399282 --repo majiayu000/patch-tournament --failed`。当前不声称 PyPI 发布成功。
+0.3.0a1 没有上传到 PyPI：[上传 #33935399282](https://github.com/majiayu000/patch-tournament/actions/runs/33935399282) 因 `invalid-publisher` 失败。2026-12-31 已登记 PyPI pending publisher（workflow `publish.yml`、environment `pypi`），从 0.3.0a2 起由 GitHub Release 触发上传；实际状态以[发布工作流](https://github.com/majiayu000/patch-tournament/actions/workflows/publish.yml)和 [PyPI](https://pypi.org/project/patch-tournament/) 为准。
 
 本次 fresh verification：Python 3.11、3.12、3.13、3.14 分别通过 54 项测试；源码包和 wheel 构建成功，wheel 在独立环境安装后 CLI 返回 `0.3.0a1`。新增回归覆盖验收篡改、零门禁、缺失验收文件、父目录软链接、重命名、export 属性、二进制和执行权限。
 
