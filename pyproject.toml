@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "patch-tournament"
-version = "0.3.0a1"
+version = "0.3.0a2"
 description = "Three-agent patch comparison with independent grading and factual diff guards"
 keywords = ["patch", "diff", "testing", "code-review"]
 readme = "README.md"
